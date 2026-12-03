@@ -1,0 +1,38 @@
+services:
+  api:
+    build: ./server
+    ports: ["3000:3000"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/documenthub
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/data/uploads
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      CLOUD_OCR_ENABLED: ${CLOUD_OCR_ENABLED:-false}
+    volumes: ["uploads:/app/data/uploads"]
+    depends_on: [mongo, redis]
+    restart: unless-stopped
+  worker:
+    build: ./server
+    command: ["node", "worker/index.js"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/documenthub
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/data/uploads
+      TESSDATA_PATH: /app/assets
+      VISION_API_KEY: ${VISION_API_KEY:-}
+    volumes: ["uploads:/app/data/uploads"]
+    depends_on: [mongo, redis]
+    restart: unless-stopped
+  mongo:
+    image: mongo:8
+    volumes: ["mongo:/data/db"]
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis:/data"]
+    restart: unless-stopped
+volumes:
+  uploads:
+  mongo:
+  redis:
