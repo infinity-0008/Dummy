@@ -21,13 +21,26 @@ const CATEGORY_EXAMPLES = {
 
 let exampleVectors = null;
 
+function scoreRuleHits(lower, headerLower, words) {
+  let score = 0;
+  for (const w of words) {
+    const re = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    if (re.test(headerLower)) score += 3;
+    else if (re.test(lower)) score += 1;
+  }
+  return score;
+}
+
 export function classify(text) {
   let category = 'other-student';
+  let bestScore = 0;
   const lower = text.toLowerCase();
+  const headerLower = lower.slice(0, 400);
   for (const [key, words] of Object.entries(keywords)) {
-    if (words.some((w) => lower.includes(w))) {
+    const score = scoreRuleHits(lower, headerLower, words);
+    if (score > bestScore) {
+      bestScore = score;
       category = key;
-      break;
     }
   }
   return category;
@@ -35,11 +48,12 @@ export function classify(text) {
 
 export async function classifyWithEmbeddings(text) {
   const lower = text.toLowerCase();
+  const headerLower = lower.slice(0, 400);
   let bestRule = null;
   let bestHits = 0;
 
   for (const [key, words] of Object.entries(keywords)) {
-    const hits = words.filter((w) => lower.includes(w)).length;
+    const hits = scoreRuleHits(lower, headerLower, words);
     if (hits > bestHits) {
       bestHits = hits;
       bestRule = key;
@@ -49,7 +63,7 @@ export async function classifyWithEmbeddings(text) {
   if (bestRule) {
     return {
       category: bestRule,
-      confidence: Math.min(0.98, 0.75 + bestHits * 0.08),
+      confidence: Math.min(0.98, 0.72 + bestHits * 0.05),
       method: 'rules',
     };
   }

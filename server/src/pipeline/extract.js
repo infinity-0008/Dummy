@@ -10,12 +10,37 @@ function parseMetadata(text) {
     rollNumbers: [...new Set(text.match(/\b\d{2}[A-Z]{2,6}\d{3,5}\b/g) || [])],
     amounts: text.match(/(?:INR|Rs\.?|\u20B9)\s*[\d,]+(?:\.\d{2})?/g) || [],
     referenceNumbers: [
-      ...text.matchAll(/(?:ref(?:erence)?\.?\s*(?:no\.?)?)[\s:]+([A-Z0-9/.-]+)/gi),
+      ...text.matchAll(/(?:ref(?:erence)?\.?\s*(?:no\.?)?)[\s:|]+([A-Z0-9/.-]+)/gi),
     ].map((m) => m[1]),
-    names: [...text.matchAll(/(?:name|student name|faculty name)\s*:\s*([^\n]+)/gi)].map((m) =>
-      m[1].trim(),
-    ),
+    names: extractNames(text),
   };
+}
+
+function extractNames(text) {
+  const found = new Set();
+  const labelPattern =
+    /^(?:student\s+name|faculty\s+name|principal\s+investigator|name|faculty|student|authors?|inventors?|applicant|coordinator|supervisor|pi)(?!\s+id\b)\s*[:|\-]?\s+([^\n|]+)/gim;
+  for (const m of text.matchAll(labelPattern)) {
+    const raw = m[1].replace(/\|.*$/, '').trim();
+    for (const part of raw.split(/[;,]/)) {
+      const cleaned = part
+        .replace(/[\(\[\{][^)\]\}]*[\)\]\}]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        cleaned.length >= 2 &&
+        cleaned.length <= 80 &&
+        /[a-zA-Z]{2,}/.test(cleaned) &&
+        !/^(?:id\b|syn-|grant\b)/i.test(cleaned)
+      ) {
+        found.add(cleaned);
+      }
+    }
+  }
+  for (const m of text.matchAll(/\b(?:Dr|Prof)\.\s+[A-Z][a-zA-Z.]+(?:\s+[A-Z][a-zA-Z.]+){0,3}/g)) {
+    found.add(m[0].trim());
+  }
+  return [...found];
 }
 
 export function redactSensitive(text) {
