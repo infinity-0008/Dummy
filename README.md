@@ -1,52 +1,62 @@
-# Smart Department Document Hub backend
+# Folio — Smart Department Document Hub
 
-Express and MongoDB API with cookie sessions, five roles, private file storage, a Redis/BullMQ OCR worker, Tesseract, optional Google Vision image OCR, staff review, versions, archive/restore, document links, CSV and retained audit records. React can be connected later.
+Integrated React frontend and Express backend. Source retains the server/src routes, models, services, middleware, pipeline, rules, queue, config and utils folders. The frontend follows the supplied cream/forest design.
 
-## Run with Docker
+## Fast local preview
 
-1. Run `docker compose -f docker-compose.yml up --build -d` from this folder.
-2. Create the first administrator with `docker compose -f docker-compose.yml exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=your-long-password api npm run seed`. Choose a unique password of at least 12 characters.
-3. The API is available at `http://localhost:3000/api`. Sign in through `POST /auth/login` with email and password. Retain its session cookie and send the returned `csrf` value as `x-csrf-token` on every mutation.
+Use Node 22 or newer. In a terminal opened in this repository:
 
-## Local development
+```powershell
+npm ci
+npm ci --prefix server
+npm ci --prefix client
+node server/scripts/fetchOcrAssets.js
+npm run model:download --prefix server
+npm run demo
+```
 
-Use Node 22 or newer, MongoDB and Redis. Install Poppler (`pdftoppm`) for PDF OCR. Copy `server/.env.example` to `server/.env`, run `npm ci`, then `npm start` and `npm run worker` in separate terminals. Download English Tesseract data into the configured assets directory first, as the Dockerfile does. Run `npm test` for policy and API integration tests. Integration tests download a temporary MongoDB binary on first use.
+Open http://localhost:3000 and keep the terminal running. The demo starts a temporary MongoDB and an in-process OCR queue, so no separate MongoDB or Redis installation is needed. The first run downloads a MongoDB binary. Accounts: admin@folio.test, staff@folio.test, faculty@folio.test, viewer@folio.test and student@folio.test. All use `FolioDemo2026!`. These are synthetic demo accounts, never production accounts. The demo database resets at restart. Use the persistent setup below for actual work.
 
-## Frontend API contract
+If an assistant-launched preview is unreachable, run this command in your own VS Code terminal. A running process in an isolated execution environment does not establish browser access. `npm run demo` builds the frontend before starting the API. `npm start` alone requires a configured database and an existing frontend build.
 
-All paths below are relative to `/api`. Requests use JSON except file uploads. Unauthorized resources return 404. Authentication failures return 401. Mutations require the CSRF header.
+## Persistent development
 
-| Method and path | Behavior |
+Start MongoDB and Redis locally. Copy server/.env.example to server/.env, configure your own values and create the first admin with ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters), then run `npm run seed --prefix server`. Keep APP_ORIGIN=http://localhost:5173 for Vite development.
+
+Run `npm run dev` for the API with nodemon and the frontend with Vite. In another terminal run `npm run dev:worker`. Open http://localhost:5173. For a built frontend, set APP_ORIGIN=http://localhost:3000, run `npm run build`, then `npm start`, plus the worker. Cookie sessions and CSRF headers are handled by the frontend. Cookie-parser is installed in the backend. Use `npm run format` and `npm run format:check` for Prettier.
+
+## Features and screens
+
+| Screen | Implemented behavior |
 | --- | --- |
-| POST /auth/login | Email/password login, returns user and CSRF token |
-| GET /auth/me; POST /auth/logout | Session identity and logout |
-| GET /categories | Categories allowed for the role |
-| GET, POST /users; PATCH /users/:id | Admin user management |
-| POST /uploads | Multipart `files`, maximum 10 files of 20 MB each |
-| GET /jobs/:versionId | Poll queued, processing, needs_review or failed state |
-| GET /documents | Scoped list, category and page filters |
-| GET, PATCH /documents/:id | Read or edit title/category/studentIds/metadata; edits require revision |
-| GET, POST /documents/:id/versions | Version history and multipart `file` upload |
-| GET /documents/:id/file/:versionId | Authorized inline file response |
-| POST /documents/:id/approve/:versionId | Verify ownership and publish a processed version |
-| POST /documents/:id/archive; /restore | Archive or restore to restricted review state |
-| DELETE /documents/:id | Admin permanent deletion and retained audit event |
-| DELETE /documents/:id/versions/:versionId | Admin version deletion; active deletion unpublishes |
-| POST /documents/:id/cloud-ocr/:versionId | Admin sets confirmNonSensitive=true for an inactive version |
-| GET /search | q, category, from, to, format=csv; returns snippet and literal match |
-| GET /audit | Admin only; documentId and format=csv supported |
-| GET, POST /documents/:id/links | Permission-filtered relations; POST target and relation |
+| Login / account | Cookie sessions, logout, password change |
+| Dashboard / documents | Role-filtered metrics, document lists and 14 categories |
+| Student home | Only the student's verified, assigned permitted documents |
+| Upload | Batch PDF/image uploads, duplicates, real OCR progress with SSE and polling fallback |
+| Review / document viewer | PDF/image/TIFF pages, zoom, rotation, OCR text/confidence, editable extracted fields, student assignment and approval |
+| Version history | Upload versions, inspect historical files, retry failed OCR, Admin version deletion |
+| Search | Keyword, local semantic and hybrid search, date/category filters, highlights, pagination and CSV |
+| Relationships | Permission-filtered graph and manual/automatic reference links |
+| Archive | Archive and restore to review; Admin permanent deletion retains audit |
+| Audit | Actor/actions, field changes, CSV and SHA-256 chain verification |
+| Users | Admin creates accounts, changes roles and disables/enables accounts |
 
-The frontend should render snippets as plain text and highlight literal `match` text safely. Render original scans with their API content type. Save `revision` from the latest document response for edits. Create student accounts first, then assign their IDs during review. Processing never grants student access automatically.
+Offline OCR uses Tesseract. Digital PDF text is extracted directly; scanned pages use native canvas rendering and Tesseract. Poppler is not required. Semantic embeddings use a local MiniLM model and cosine similarity. Download models once before offline use. There is no Groq integration.
 
-## Deployment and implementation limits
+Optional online OCR uses Google Cloud Vision: set CLOUD_OCR_ENABLED=true for the API and VISION_API_KEY on the worker. Admin approval is required for non-sensitive inactive versions. PNG/JPEG/WebP use cloud OCR; PDF/TIFF use local processing. Cloud processing sends the selected image to Google. Keep keys in environment variables, never Git.
 
-The Compose file provides persistent local MongoDB, Redis and shared upload volumes. For production, use authenticated private database/Redis connections, HTTPS with a same-origin reverse proxy, `NODE_ENV=production`, and the matching `APP_ORIGIN`. Back up both MongoDB and the uploads volume. Configure VISION_API_KEY only on the worker and set CLOUD_OCR_ENABLED=true on the API to expose the approved cloud flow. Do not commit credentials or real documents.
+## Docker and deployment
 
-This implementation uses bounded, database-authorized text scanning (200 results), not Atlas Search indexes or semantic search. It is suitable for a small demo dataset; replace it with indexed search before large deployments. OCR renders PDF pages through Poppler and appends available digital text, so text can be duplicated. All OCR results require human review. Name extraction is label-based and handwriting accuracy varies. Cloud OCR currently handles images; PDF and TIFF frame handling use local OCR. Poll job status instead of SSE.
+`docker compose up --build -d` builds both the frontend and backend and starts persistent MongoDB, Redis, API and worker. Open http://localhost:3000. Seed your own admin with `docker compose exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=your-unique-long-password api npm run seed`. Docker builds download OCR and embedding models. The first build needs network access.
 
-Audit entries are append-only at the API layer, with no audit update/delete routes. MongoDB administrative access can change them. Mutations and audit writes are not transactional. Concurrent worker/delete and multi-step storage failures require additional production hardening. Worker concurrency is one. Dependency and deployment verification results are recorded in VERIFICATION.md.
+For a public deployment, use HTTPS at a same-origin reverse proxy, set NODE_ENV=production and APP_ORIGIN to the HTTPS URL, keep database/Redis private with authentication, back up MongoDB and uploads, and use your platform's secret manager. The supplied Compose is a local persistent deployment, not a completed public production deployment. Docker and public hosting have not been verified in this environment.
 
-## Git handoff
+## Verification and limits
 
-Commit this folder including source, tests, Compose, Dockerfile, README and package lockfile. Ignore node_modules, .env, runtime data and OCR assets. Backend entry points are server/src/index.js and server/worker/index.js. Feature routes, models, middleware, services, pipeline stages, rules, configuration and utilities live in their agreed folders. See docs/backend-structure.md.
+`npm test` runs authorization, session/CSRF, OCR/review/version/search, deletion and audit tests. Set RUN_SEMANTIC_TESTS=true to include real local embedding tests after model download. `npm run build` checks the frontend production build.
+
+Search scans authorized records and is intended for a small department/demo dataset; indexed vector/text search is needed at larger scale. All OCR results require human review. Name extraction is label-based and handwriting quality varies. Audit is append-only through the application and detects changes against its chain; a database administrator could rewrite the chain. Storage/database/audit changes are not a single transaction. Cloud OCR requires a real key and remains unverified without one.
+
+## Git contents
+
+Commit client/src, client/public if present, client/index.html, client/package.json and lockfile, client/vite.config.js, server/src, server/worker, server/scripts, server/tests, server/package.json and lockfile, server/.env.example, server/Dockerfile, root package files, docker-compose.yml, .dockerignore, .gitignore, Prettier config and docs. Exclude node_modules, .env, downloaded models, uploads, runtime data and build outputs. No commit or push is performed automatically.

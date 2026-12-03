@@ -1,0 +1,12 @@
+{
+  "watch": [
+    "src",
+    "worker"
+  ],
+  "ext": "js,json",
+  "ignore": [
+    "data/**",
+    "assets/**",
+    "node_modules/**"
+  ]
+}

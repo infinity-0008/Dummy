@@ -1,10 +1,18 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /build/client
+COPY client/package*.json ./
+RUN npm ci
+COPY client/ ./
+RUN npm run build
+
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils ca-certificates curl && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY package*.json ./
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/server
+COPY server/package*.json ./
 RUN npm ci --omit=dev
-RUN mkdir -p assets data/uploads && curl -fL https://tessdata.projectnaptha.com/4.0.0/eng.traineddata.gz -o assets/eng.traineddata.gz && chown -R node:node /app
-COPY --chown=node:node . .
+COPY --chown=node:node server/ ./
+RUN node scripts/fetchOcrAssets.js && node scripts/downloadModel.js && mkdir -p data/uploads && chown -R node:node /app
+COPY --from=frontend --chown=node:node /build/client/dist /app/client/dist
 USER node
 EXPOSE 3000
-CMD ["node","src/index.js"]
+CMD ["node", "src/index.js"]

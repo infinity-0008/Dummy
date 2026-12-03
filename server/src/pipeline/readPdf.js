@@ -1,25 +1,60 @@
-import { localImage } from '../pipeline/ocr.js';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
-import os from 'node:os';
-
-const exec=promisify(execFile);
-export async function read(file,mime){
-  if(mime==='application/pdf'){
-    const dir=await fs.mkdtemp(path.join(os.tmpdir(),'hub-'));
+import { createCanvas } from '@napi-rs/canvas';
+import { localImage } from './ocr.js';
+const base = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../node_modules/pdfjs-dist',
+);
+export async function read(file, mime) {
+  if (mime === 'application/pdf') {
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await getDocument({
+      data: new Uint8Array(await fs.readFile(file)),
+      standardFontDataUrl: base + '/standard_fonts/',
+      cMapUrl: base + '/cmaps/',
+      cMapPacked: true,
+      useSystemFonts: true,
+    }).promise;
     try {
-      const data=await pdfParse(await fs.readFile(file));if(data.numpages>50)throw new Error('PDF exceeds 50-page limit');
-      // Render all pages so mixed text/scanned PDFs retain scanned-page content.
-      await exec('pdftoppm',['-png','-scale-to','2000',file,path.join(dir,'page')],{timeout:180000});
-      const names=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-      const pages=[];for(const name of names)pages.push(await localImage(await fs.readFile(path.join(dir,name))));
-      return pages.join('\n\n')+'\n'+data.text;
-    } finally {await fs.rm(dir,{recursive:true,force:true});}
+      if (pdf.numPages > 50) throw new Error('PDF exceeds 50-page limit');
+      const text = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const digital = content.items.map((item) => item.str + (item.hasEOL ? '\n' : ' ')).join('');
+        if (digital.replace(/\s/g, '').length >= 20) {
+          text.push({ text: digital, confidence: 100 });
+          continue;
+        }
+        const original = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({
+          scale: Math.min(2, 2200 / Math.max(original.width, original.height)),
+        });
+        const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        text.push(await localImage(canvas.toBuffer('image/png')));
+        page.cleanup();
+      }
+      return combine(text);
+    } finally {
+      await pdf.destroy();
+    }
   }
-  const meta=await sharp(file).metadata();if((meta.pages||1)>50)throw new Error('Image exceeds 50-page limit');
-  const pages=[];for(let i=0;i<(meta.pages||1);i++)pages.push(await localImage(await sharp(file,{page:i}).png().toBuffer()));return pages.join('\n\n');
+  const metadata = await sharp(file).metadata();
+  if ((metadata.pages || 1) > 50) throw new Error('Image exceeds 50-page limit');
+  const pages = [];
+  for (let i = 0; i < (metadata.pages || 1); i++)
+    pages.push(await localImage(await sharp(file, { page: i }).png().toBuffer()));
+  return combine(pages);
+}
+
+function combine(pages) {
+  return {
+    text: pages.map((p) => p.text).join('\n\n'),
+    confidence: pages.length ? Math.min(...pages.map((p) => p.confidence)) : 0,
+    pageCount: pages.length,
+  };
 }
