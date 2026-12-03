@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { createCanvas } from '@napi-rs/canvas';
 import { localImage } from './ocr.js';
@@ -8,13 +8,14 @@ const base = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../node_modules/pdfjs-dist',
 );
+const baseUrl = pathToFileURL(base).href;
 export async function read(file, mime) {
   if (mime === 'application/pdf') {
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const pdf = await getDocument({
       data: new Uint8Array(await fs.readFile(file)),
-      standardFontDataUrl: base + '/standard_fonts/',
-      cMapUrl: base + '/cmaps/',
+      standardFontDataUrl: baseUrl + '/standard_fonts/',
+      cMapUrl: baseUrl + '/cmaps/',
       cMapPacked: true,
       useSystemFonts: true,
     }).promise;
@@ -36,11 +37,11 @@ export async function read(file, mime) {
         const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
         text.push(await localImage(canvas.toBuffer('image/png')));
-        page.cleanup();
+        page.cleanup?.();
       }
       return combine(text);
     } finally {
-      await pdf.destroy();
+      if (typeof pdf?.destroy === 'function') await pdf.destroy();
     }
   }
   const metadata = await sharp(file).metadata();

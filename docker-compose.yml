@@ -33,10 +33,12 @@ services:
     restart: unless-stopped
   mongo:
     image: mongo:8
+    ports: ["127.0.0.1:27017:27017"]
     volumes: ["mongo:/data/db"]
     restart: unless-stopped
   redis:
     image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes: ["redis:/data"]
     restart: unless-stopped

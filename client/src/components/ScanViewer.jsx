@@ -27,14 +27,19 @@ export default function ScanViewer({ documentId, version }) {
           .catch(() => {});
       return;
     }
+    let cancelled = false;
     const task = pdfjs.getDocument({ url, withCredentials: true });
     task.promise
       .then((doc) => {
+        if (cancelled) return;
         setPdf(doc);
         setCount(doc.numPages);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      });
     return () => {
+      cancelled = true;
       task.destroy();
     };
   }, [url, isPdf]);
