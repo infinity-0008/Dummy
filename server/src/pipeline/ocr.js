@@ -3,10 +3,11 @@ import { createWorker } from 'tesseract.js';
 
 let worker;
 async function getWorker() {
+  if (!process.env.TESSDATA_PATH) throw new Error('Configure TESSDATA_PATH in server/.env');
   worker ||= await createWorker('eng', 1, {
-    langPath: process.env.TESSDATA_PATH || './assets',
+    langPath: process.env.TESSDATA_PATH,
     gzip: true,
-    cachePath: process.env.TESSDATA_PATH || './assets',
+    cachePath: process.env.TESSDATA_PATH,
   });
   return worker;
 }

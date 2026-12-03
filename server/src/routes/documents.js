@@ -10,6 +10,7 @@ import { User } from '../models/User.js';
 import { Document } from '../models/Document.js';
 import { Version } from '../models/Version.js';
 import { Link } from '../models/Link.js';
+import { Chunk } from '../models/Chunk.js';
 import express from 'express';
 import sharp from 'sharp';
 import { normalizeDate } from '../pipeline/dates.js';
@@ -119,6 +120,18 @@ router.patch('/api/documents/:id', async (req, res) => {
     { new: true },
   );
   if (!updated) throw fail(409, 'Document changed, reload before saving');
+  const catObj = categories.find((c) => c.id === updated.category);
+  await Chunk.updateMany(
+    { documentId: updated._id },
+    {
+      $set: {
+        categoryId: updated.category,
+        studentVisible: Boolean(catObj?.studentVisible),
+        status: updated.status,
+        studentIds: updated.studentIds || [],
+      },
+    },
+  );
   await audit(req.user, 'FIELD_CHANGED', doc._id, { old: doc.toObject(), new: changes });
   res.json(updated);
 });
@@ -131,6 +144,7 @@ for (const [action, status] of [
     doc.status = status;
     doc.revision++;
     await doc.save();
+    await Chunk.updateMany({ documentId: doc._id }, { $set: { status } });
     await audit(req.user, action.toUpperCase(), doc._id);
     res.json(doc);
   });
@@ -143,6 +157,7 @@ router.delete('/api/documents/:id', admin, async (req, res) => {
   const versions = await Version.find({ documentId: doc._id });
   for (const v of versions) await fs.rm(path.join(config.storage, v.fileKey), { force: true });
   await Version.deleteMany({ documentId: doc._id });
+  await Chunk.deleteMany({ documentId: doc._id });
   await Link.deleteMany({ $or: [{ source: String(doc._id) }, { target: String(doc._id) }] });
   await Document.deleteOne({ _id: doc._id });
   res.sendStatus(204);

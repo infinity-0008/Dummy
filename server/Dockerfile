@@ -11,6 +11,7 @@ WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev
 COPY --chown=node:node server/ ./
+ENV TESSDATA_PATH=/app/server/assets EMBEDDING_CACHE_DIR=/app/server/assets/models EMBEDDING_MODEL=Xenova/all-MiniLM-L6-v2
 RUN node scripts/fetchOcrAssets.js && node scripts/downloadModel.js && mkdir -p data/uploads && chown -R node:node /app
 COPY --from=frontend --chown=node:node /build/client/dist /app/client/dist
 USER node

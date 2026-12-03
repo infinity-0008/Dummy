@@ -9,6 +9,7 @@ import { Link } from '../models/Link.js';
 import { categories } from '../config/categories.js';
 import { filterFor, canRead } from '../services/accessFilter.js';
 import { getDoc } from '../services/documentService.js';
+import { redactSensitive } from '../pipeline/extract.js';
 import { writers, admin } from '../middleware/authorize.js';
 import { fail, id } from '../utils/errors.js';
 import { audit, verifyAudit } from '../services/auditService.js';
@@ -51,8 +52,9 @@ router.get('/api/documents/:id/text/:versionId', async (req, res) => {
       String(doc.currentVersionId) !== String(v._id))
   )
     throw fail(404, 'Version not found');
+  const rawText = v.text || '';
   res.json({
-    text: v.text || '',
+    text: ['Student', 'Viewer'].includes(req.user.role) ? redactSensitive(rawText) : rawText,
     metadata: v.metadata || {},
     category: v.category,
     confidence: v.confidence,

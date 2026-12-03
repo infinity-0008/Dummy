@@ -3,7 +3,7 @@ import { config } from '../config/env.js';
 import { categories } from '../config/categories.js';
 import { audit } from '../services/auditService.js';
 import { id } from '../utils/errors.js';
-import { extract } from '../pipeline/extract.js';
+import { extractAsync } from '../pipeline/extract.js';
 import { read } from '../pipeline/readPdf.js';
 import { visionOcr } from '../pipeline/visionOcr.js';
 import { User } from '../models/User.js';
@@ -46,7 +46,7 @@ export async function processJob(job) {
       pageCount = result.pageCount;
     }
     await sendProgress(job, 80);
-    const parsed = extract(text);
+    const parsed = await extractAsync(text);
     const exists = await Document.exists({ _id: doc._id, status: { $ne: 'deleted' } });
     if (!exists) return;
     // Restrict the logical record before storing newly classified sensitive text.

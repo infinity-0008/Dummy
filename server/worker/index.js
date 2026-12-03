@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { validateConfig } from '../src/config/env.js';
 import { Worker } from 'bullmq';
 import { connectDatabase } from '../src/config/db.js';
 import { connection } from '../src/config/redis.js';
@@ -6,6 +7,7 @@ import { enqueue } from '../src/services/jobService.js';
 import { Version } from '../src/models/Version.js';
 import { processJob } from '../src/pipeline/index.js';
 import { closeOcr } from '../src/pipeline/ocr.js';
+validateConfig();
 await connectDatabase();
 const worker = new Worker('documents', processJob, { connection, concurrency: 1 });
 worker.on('failed', (job, error) => console.error('OCR failed', job?.id, error.message));

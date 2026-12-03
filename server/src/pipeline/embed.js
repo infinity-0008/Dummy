@@ -1,15 +1,13 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 let model;
 export async function embed(text) {
   if (!model) {
     const { pipeline, env } = await import('@huggingface/transformers');
-    env.cacheDir = path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      '../../assets/models',
-    );
+    if (!process.env.EMBEDDING_MODEL || !process.env.EMBEDDING_CACHE_DIR)
+      throw new Error('Configure EMBEDDING_MODEL and EMBEDDING_CACHE_DIR in server/.env');
+    env.cacheDir = path.resolve(process.env.EMBEDDING_CACHE_DIR);
     env.allowRemoteModels = process.env.ALLOW_MODEL_DOWNLOAD === 'true';
-    model = pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' });
+    model = pipeline('feature-extraction', process.env.EMBEDDING_MODEL, { dtype: 'q8' });
   }
   try {
     const result = await (await model)(text, { pooling: 'mean', normalize: true });

@@ -5,6 +5,7 @@ import { id } from '../utils/errors.js';
 import { getDoc } from '../services/documentService.js';
 import { Document } from '../models/Document.js';
 import { Version } from '../models/Version.js';
+import { Chunk } from '../models/Chunk.js';
 import express from 'express';
 
 const router = express.Router();
@@ -33,6 +34,20 @@ router.post('/api/documents/:id/approve/:versionId', async (req, res) => {
   await Version.updateOne(
     { _id: v._id },
     { $set: { metadata: doc.metadata, category: doc.category, state: 'ready' } },
+  );
+  const catObj = categories.find((c) => c.id === updated.category);
+  await Chunk.updateMany({ documentId: updated._id }, { $set: { isCurrent: false } });
+  await Chunk.updateMany(
+    { documentId: updated._id, versionId: v._id },
+    {
+      $set: {
+        isCurrent: true,
+        categoryId: updated.category,
+        studentVisible: Boolean(catObj?.studentVisible),
+        status: updated.status,
+        studentIds: updated.studentIds || [],
+      },
+    },
   );
   await audit(req.user, 'VERSION_ACTIVATED', doc._id, { old: doc.currentVersionId, new: v._id });
   res.json(updated);

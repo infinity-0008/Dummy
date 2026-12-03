@@ -7,14 +7,16 @@
     "node": ">=22"
   },
   "scripts": {
+    "build": "node --check src/index.js && node --check src/app.js && node --check worker/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
     "worker": "node --env-file-if-exists=.env worker/index.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
-    "test": "node --test",
+    "test": "node --import ./scripts/test-env.js --test",
     "dev": "nodemon --exec \"node --env-file-if-exists=.env\" src/index.js",
     "dev:worker": "nodemon --exec \"node --env-file-if-exists=.env\" worker/index.js",
-    "demo": "node scripts/demo.js",
-    "model:download": "node scripts/downloadModel.js"
+    "demo": "node --env-file-if-exists=.env scripts/demo.js",
+    "model:download": "node --env-file-if-exists=.env scripts/downloadModel.js",
+    "ocr:download": "node --env-file-if-exists=.env scripts/fetchOcrAssets.js"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.0",

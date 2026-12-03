@@ -3,13 +3,15 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
-    ports: ["3000:3000"]
+    ports: ["${PORT:-3000}:${PORT:-3000}"]
+    env_file: ./server/.env
     environment:
+      HOST: 0.0.0.0
       MONGO_URI: mongodb://mongo:27017/documenthub
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/server/data/uploads
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
-      CLOUD_OCR_ENABLED: ${CLOUD_OCR_ENABLED:-false}
+      TESSDATA_PATH: /app/server/assets
+      EMBEDDING_CACHE_DIR: /app/server/assets/models
     volumes: ["uploads:/app/server/data/uploads"]
     depends_on: [mongo, redis]
     restart: unless-stopped
@@ -18,12 +20,14 @@ services:
       context: .
       dockerfile: server/Dockerfile
     command: ["node", "worker/index.js"]
+    env_file: ./server/.env
     environment:
+      HOST: 0.0.0.0
       MONGO_URI: mongodb://mongo:27017/documenthub
       REDIS_URL: redis://redis:6379
       UPLOAD_DIR: /app/server/data/uploads
       TESSDATA_PATH: /app/server/assets
-      VISION_API_KEY: ${VISION_API_KEY:-}
+      EMBEDDING_CACHE_DIR: /app/server/assets/models
     volumes: ["uploads:/app/server/data/uploads"]
     depends_on: [mongo, redis]
     restart: unless-stopped

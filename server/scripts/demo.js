@@ -7,18 +7,26 @@ import mongoose from 'mongoose';
 import { createHash } from 'node:crypto';
 const serverDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(serverDirectory);
-const demoData = process.argv[2] || path.join(serverDirectory, 'data');
+if (process.env.NODE_ENV === 'production') throw new Error('Demo mode is disabled in production');
+if (!process.env.DEMO_PASSWORD || process.env.DEMO_PASSWORD.length < 12)
+  throw new Error('Set DEMO_PASSWORD (12+ characters) in server/.env');
+if (!process.env.DEMO_EMAIL_DOMAIN || !/^[a-z0-9.-]+$/i.test(process.env.DEMO_EMAIL_DOMAIN))
+  throw new Error('Set a valid DEMO_EMAIL_DOMAIN in server/.env');
+if (!process.env.DEMO_DATA_DIR || !process.env.DEMO_HOST)
+  throw new Error('Set DEMO_DATA_DIR and DEMO_HOST in server/.env');
+const demoData = path.resolve(process.env.DEMO_DATA_DIR);
 process.env.TEMP = path.join(demoData, 'tmp');
 process.env.TMP = process.env.TEMP;
 await fs.mkdir(process.env.TEMP, { recursive: true });
+// A temporary database and in-process queue define demo mode; persistent mode uses MONGO_URI/REDIS_URL.
 process.env.IN_PROCESS_JOBS = 'true';
-process.env.APP_ORIGIN = 'http://localhost:3000';
-process.env.UPLOAD_DIR = path.join(demoData, 'demo-uploads');
-process.env.TESSDATA_PATH = path.join(serverDirectory, 'assets');
+process.env.UPLOAD_DIR = path.join(demoData, 'uploads');
 const mongo = await MongoMemoryServer.create({
   binary: { downloadDir: path.join(serverDirectory, 'node_modules/.cache/mongodb') },
 });
 process.env.MONGO_URI = mongo.getUri();
+const { config, validateConfig } = await import('../src/config/env.js');
+validateConfig();
 await mongoose.connect(process.env.MONGO_URI);
 const { User } = await import('../src/models/User.js');
 const { Document } = await import('../src/models/Document.js');
@@ -26,7 +34,7 @@ const { Version } = await import('../src/models/Version.js');
 const { Link } = await import('../src/models/Link.js');
 const { audit } = await import('../src/services/auditService.js');
 const { app } = await import('../src/app.js');
-const password = 'FolioDemo2026!';
+const password = process.env.DEMO_PASSWORD;
 const passwordHash = await bcrypt.hash(password, 10);
 const people = {};
 for (const [role, name, rollNo] of [
@@ -38,7 +46,7 @@ for (const [role, name, rollNo] of [
 ])
   people[role] = await User.create({
     name,
-    email: role.toLowerCase() + '@folio.test',
+    email: role.toLowerCase() + '@' + process.env.DEMO_EMAIL_DOMAIN,
     passwordHash,
     role,
     rollNo,
@@ -160,11 +168,13 @@ for (const [a, b] of [
     relation: 'related research',
     createdBy: String(people.Admin._id),
   });
-const listener = app.listen(3000, '127.0.0.1', () =>
+const listener = app.listen(config.port, process.env.DEMO_HOST, () =>
   console.log(
-    'Folio demo http://localhost:3000 | admin@folio.test / ' +
-      password +
-      ' | student@folio.test / same password',
+    'Folio demo ' +
+      config.origin +
+      ' | admin@' +
+      process.env.DEMO_EMAIL_DOMAIN +
+      ' | password: your DEMO_PASSWORD setting',
   ),
 );
 async function shutdown() {

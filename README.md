@@ -1,6 +1,8 @@
-# Folio — Smart Department Document Hub
+# Folio â€” Smart Department Document Hub
 
 Integrated React frontend and Express backend. Source retains the server/src routes, models, services, middleware, pipeline, rules, queue, config and utils folders. The frontend follows the supplied cream/forest design.
+
+See [environment setup](docs/environment-setup.md) for every setting and which credentials to fill. Copy server/.env.example and client/.env.example to their respective .env files on a fresh checkout.
 
 ## Fast local preview
 
@@ -10,12 +12,12 @@ Use Node 22 or newer. In a terminal opened in this repository:
 npm ci
 npm ci --prefix server
 npm ci --prefix client
-node server/scripts/fetchOcrAssets.js
+npm run ocr:download --prefix server
 npm run model:download --prefix server
 npm run demo
 ```
 
-Open http://localhost:3000 and keep the terminal running. The demo starts a temporary MongoDB and an in-process OCR queue, so no separate MongoDB or Redis installation is needed. The first run downloads a MongoDB binary. Accounts: admin@folio.test, staff@folio.test, faculty@folio.test, viewer@folio.test and student@folio.test. All use `FolioDemo2026!`. These are synthetic demo accounts, never production accounts. The demo database resets at restart. Use the persistent setup below for actual work.
+Before running, fill DEMO_PASSWORD (12+ characters) in server/.env. Open the configured APP_ORIGIN and keep the terminal running. The demo starts a temporary MongoDB and an in-process OCR queue, so no separate MongoDB or Redis installation is needed. The first run downloads a MongoDB binary. Accounts: admin@folio.test, staff@folio.test, faculty@folio.test, viewer@folio.test and student@folio.test. All use your DEMO_PASSWORD setting; the domain is configurable with DEMO_EMAIL_DOMAIN. These are synthetic demo accounts, never production accounts. The demo database resets at restart. Use the persistent setup below for actual work.
 
 If an assistant-launched preview is unreachable, run this command in your own VS Code terminal. A running process in an isolated execution environment does not establish browser access. `npm run demo` builds the frontend before starting the API. `npm start` alone requires a configured database and an existing frontend build.
 
@@ -47,7 +49,7 @@ Optional online OCR uses Google Cloud Vision: set CLOUD_OCR_ENABLED=true for the
 
 ## Docker and deployment
 
-`docker compose up --build -d` builds both the frontend and backend and starts persistent MongoDB, Redis, API and worker. Open http://localhost:3000. Seed your own admin with `docker compose exec -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=your-unique-long-password api npm run seed`. Docker builds download OCR and embedding models. The first build needs network access.
+`docker compose --env-file server/.env up --build -d` builds both the frontend and backend and starts persistent MongoDB, Redis, API and worker. Open http://localhost:3000. Seed your own admin with `docker compose --env-file server/.env exec api npm run seed` after filling ADMIN_EMAIL and ADMIN_PASSWORD. Docker builds download OCR and embedding models. The first build needs network access.
 
 For a public deployment, use HTTPS at a same-origin reverse proxy, set NODE_ENV=production and APP_ORIGIN to the HTTPS URL, keep database/Redis private with authentication, back up MongoDB and uploads, and use your platform's secret manager. The supplied Compose is a local persistent deployment, not a completed public production deployment. Docker and public hosting have not been verified in this environment.
 

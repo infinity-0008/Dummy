@@ -5,6 +5,8 @@ import { filterFor, canRead } from './accessFilter.js';
 import { normalizeDate } from '../pipeline/dates.js';
 import { embed, cosine } from '../pipeline/embed.js';
 import { chunk } from '../pipeline/chunk.js';
+import { redactSensitive } from '../pipeline/extract.js';
+import { categories } from '../config/categories.js';
 import { csvCell } from '../utils/csv.js';
 import { audit } from './auditService.js';
 import { fail } from '../utils/errors.js';
@@ -53,18 +55,30 @@ export async function searchDocuments(req, res) {
     let semantic = 0,
       excerpt = hay.slice(Math.max(0, at - 50), Math.max(0, at - 50) + 240);
     if (queryVector) {
-      let chunks = await Chunk.find({ versionId: version._id }).sort({ ordinal: 1 });
+      let chunks = await Chunk.find({ versionId: version._id, isCurrent: true }).sort({ ordinal: 1 });
       if (!chunks.length) {
         const passages = chunk(version.text || doc.title);
+        const catObj = categories.find((c) => c.id === doc.category);
         for (let i = 0; i < passages.length; i++) {
           const vector = await embed(passages[i]);
           await Chunk.updateOne(
             { versionId: version._id, ordinal: i },
-            { $set: { documentId: doc._id, text: passages[i], embedding: vector } },
+            {
+              $set: {
+                documentId: doc._id,
+                text: passages[i],
+                embedding: vector,
+                categoryId: doc.category,
+                studentVisible: Boolean(catObj?.studentVisible),
+                status: doc.status,
+                isCurrent: true,
+                studentIds: doc.studentIds || [],
+              },
+            },
             { upsert: true },
           );
         }
-        chunks = await Chunk.find({ versionId: version._id });
+        chunks = await Chunk.find({ versionId: version._id, isCurrent: true });
       }
       for (const passage of chunks) {
         const score = cosine(queryVector, passage.embedding);
@@ -87,7 +101,7 @@ export async function searchDocuments(req, res) {
       status: doc.status,
       versionId: version._id,
       updatedAt: doc.updatedAt,
-      snippet: excerpt,
+      snippet: ['Student', 'Viewer'].includes(req.user.role) ? redactSensitive(excerpt) : excerpt,
       match: term,
       keyword,
       semantic,
