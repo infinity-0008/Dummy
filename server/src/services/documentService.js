@@ -10,3 +10,4 @@ export async function getDoc(req, edit = false) {
     throw fail(404, 'Document not found');
   return doc;
 }
+helloo
